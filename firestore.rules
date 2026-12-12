@@ -1,0 +1,402 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: usernames
+// Document ID: {username} (lowercase alphanumeric/._-, 1..64 chars)
+// Fields:
+//   - uid: string (required, 1..128, immutable, == request.auth.uid)
+//   - email: string (required, valid email, <= 254 chars)
+//   - username: string (required, == doc ID, 1..64 chars)
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - id: string (required, == userId, immutable)
+//   - uid: string (optional, == userId, immutable)
+//   - name: string (required, 1..120 chars)
+//   - email: string (required, valid email or empty string, <= 254 chars)
+//   - username: string (required, 1..64 chars)
+//   - role: string (required, 'teacher' | 'admin' | 'supervisor', admin-only to elevate/change)
+//   - school: string (required, 0..150 chars)
+//   - subject: string (required, 0..150 chars)
+//   - avatarUrl: string (optional, http(s) URL, <= 500 chars)
+//   - isDisabled: bool (required on create == false; optional bool on legacy docs, admin-only to change)
+//   - createdAt: string (optional, <= 64 chars, immutable once set)
+//   - lastActiveAt: string (optional, <= 64 chars)
+//
+// Collection: classes
+// Document ID: {classId}
+// Fields:
+//   - id: string (required, == classId, 1..128 chars)
+//   - name: string (required, 1..120 chars)
+//   - grade: string (required, 1..80 chars)
+//   - teacherId: string (required, 1..128 chars)
+//   - ownerId: string (required, 1..128 chars, immutable for non-admins)
+//   - academicYear: string (required, 1..40 chars)
+//   - term: string (required, 1..40 chars)
+//   - badgeThresholds: map (optional, keys: falcon, knight, nakhuda, kafo; numbers 0..100000)
+//
+// Collection: groups
+// Document ID: {groupId}
+// Fields:
+//   - id: string (required, == groupId, 1..128 chars)
+//   - name: string (required, 1..120 chars)
+//   - nameEn: string (required, 0..120 chars)
+//   - classId: string (required, 1..128 chars)
+//   - ownerId: string (required, 1..128 chars, immutable for non-admins)
+//   - color: string (required, 1..32 chars)
+//   - mottoAr: string (optional, <= 200 chars)
+//   - icon: string (optional, <= 64 chars)
+//   - order: number (optional, 0..1000)
+//
+// Collection: students
+// Document ID: {studentId}
+// Fields:
+//   - id: string (required, == studentId, 1..128 chars)
+//   - studentIdNumber: string (required, 0..40 chars)
+//   - name: string (required, 1..120 chars)
+//   - classId: string (required, 1..128 chars)
+//   - teamId: string (required, 0..128 chars)
+//   - ownerId: string (required, 1..128 chars, immutable for non-admins)
+//   - gender: string (optional, 'male' | 'female')
+//   - avatarVariant: number (optional, 0..10)
+//   - points: map (required, keys: K, A, F, O, total; numbers 0..1000000)
+//   - badges: list (optional, <= 10 items)
+//   - activeRecoveryMissions: list (optional, <= 100 items)
+//   - notes: string (optional, <= 1000 chars)
+//
+// Collection: point_logs
+// Document ID: {logId}
+// Fields:
+//   - id: string (required, == logId, 1..128 chars)
+//   - studentId: string (required, 1..128 chars)
+//   - studentName: string (required, 1..120 chars)
+//   - classId: string (required, 1..128 chars)
+//   - teamId: string (required, 0..128 chars)
+//   - ownerId: string (required, 1..128 chars, immutable for non-admins)
+//   - competency: string (required, 'K' | 'A' | 'F' | 'O')
+//   - points: number (required, -10000..10000)
+//   - reason: string (required, 0..500 chars)
+//   - timestamp: string (required, 1..64 chars)
+//   - teacherId: string (required, 1..128 chars)
+//   - teacherName: string (required, 1..120 chars)
+//   - type: string (required, 'individual' | 'team_bulk' | 'manual_override' | 'recovery_deduct' | 'recovery_restore' | 'remote_admin')
+//   - recoveryMissionId: string (optional, <= 128 chars)
+//   - recoveryMissionText: string (optional, <= 500 chars)
+//   - recoveryStatus: string (optional, 'active' | 'completed')
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isActiveSignedIn() {
+      return isSignedIn() &&
+        (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isDisabled', false) == false);
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isDisabled', false) == false &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'supervisor'];
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isStrLen(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStrLen(data, field, minLen, maxLen) {
+      return !(field in data) || isStrLen(data[field], minLen, maxLen);
+    }
+
+    function isNumRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on BOTH create and update)
+    // ===============================================================
+
+    function isValidUsernameDoc(data, usernameId) {
+      return data.keys().hasAll(['uid', 'email', 'username']) &&
+        data.keys().hasOnly(['uid', 'email', 'username']) &&
+        isStrLen(usernameId, 1, 64) &&
+        usernameId.matches("^[a-z0-9_.-]+$") &&
+        isStrLen(data.uid, 1, 128) &&
+        isValidEmail(data.email) &&
+        data.username == usernameId;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['id', 'name', 'email', 'username', 'role', 'school', 'subject']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'username', 'role',
+          'school', 'subject', 'avatarUrl', 'isDisabled',
+          'createdAt', 'lastActiveAt'
+        ]) &&
+        data.id == userId &&
+        isStrLen(data.id, 1, 128) &&
+        (!('uid' in data) || (isStrLen(data.uid, 1, 128) && data.uid == userId)) &&
+        isStrLen(data.name, 1, 120) &&
+        data.email is string && data.email.size() <= 254 && (data.email.size() == 0 || isValidEmail(data.email)) &&
+        isStrLen(data.username, 1, 64) &&
+        data.role in ['teacher', 'admin', 'supervisor'] &&
+        isStrLen(data.school, 0, 150) &&
+        isStrLen(data.subject, 0, 150) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && (data.avatarUrl.size() == 0 || isValidUrl(data.avatarUrl)))) &&
+        (!('isDisabled' in data) || data.isDisabled is bool) &&
+        isOptStrLen(data, 'createdAt', 1, 64) &&
+        isOptStrLen(data, 'lastActiveAt', 1, 64);
+    }
+
+    function isValidBadgeThresholds(bt) {
+      return bt is map &&
+        bt.keys().hasAll(['falcon', 'knight', 'nakhuda', 'kafo']) &&
+        bt.keys().hasOnly(['falcon', 'knight', 'nakhuda', 'kafo']) &&
+        isNumRange(bt.falcon, 0, 100000) &&
+        isNumRange(bt.knight, 0, 100000) &&
+        isNumRange(bt.nakhuda, 0, 100000) &&
+        isNumRange(bt.kafo, 0, 100000);
+    }
+
+    function isValidClass(data, classId) {
+      return data.keys().hasAll(['id', 'name', 'grade', 'teacherId', 'ownerId', 'academicYear', 'term']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'grade', 'teacherId', 'ownerId',
+          'academicYear', 'term', 'badgeThresholds'
+        ]) &&
+        data.id == classId &&
+        isStrLen(data.id, 1, 128) &&
+        isStrLen(data.name, 1, 120) &&
+        isStrLen(data.grade, 1, 80) &&
+        isStrLen(data.teacherId, 1, 128) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        isStrLen(data.academicYear, 1, 40) &&
+        isStrLen(data.term, 1, 40) &&
+        (!('badgeThresholds' in data) || isValidBadgeThresholds(data.badgeThresholds));
+    }
+
+    function isValidGroup(data, groupId) {
+      return data.keys().hasAll(['id', 'name', 'nameEn', 'classId', 'ownerId', 'color']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'nameEn', 'classId', 'ownerId',
+          'color', 'mottoAr', 'icon', 'order'
+        ]) &&
+        data.id == groupId &&
+        isStrLen(data.id, 1, 128) &&
+        isStrLen(data.name, 1, 120) &&
+        isStrLen(data.nameEn, 0, 120) &&
+        isStrLen(data.classId, 1, 128) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        isStrLen(data.color, 1, 32) &&
+        isOptStrLen(data, 'mottoAr', 0, 200) &&
+        isOptStrLen(data, 'icon', 0, 64) &&
+        (!('order' in data) || isNumRange(data.order, 0, 1000));
+    }
+
+    function isValidPointsMap(pts) {
+      return pts is map &&
+        pts.keys().hasAll(['K', 'A', 'F', 'O', 'total']) &&
+        pts.keys().hasOnly(['K', 'A', 'F', 'O', 'total']) &&
+        isNumRange(pts.K, 0, 1000000) &&
+        isNumRange(pts.A, 0, 1000000) &&
+        isNumRange(pts.F, 0, 1000000) &&
+        isNumRange(pts.O, 0, 1000000) &&
+        isNumRange(pts.total, 0, 4000000);
+    }
+
+    function isValidStudent(data, studentId) {
+      return data.keys().hasAll(['id', 'studentIdNumber', 'name', 'classId', 'teamId', 'ownerId', 'points']) &&
+        data.keys().hasOnly([
+          'id', 'studentIdNumber', 'name', 'classId', 'teamId', 'ownerId',
+          'gender', 'avatarVariant', 'points', 'badges',
+          'activeRecoveryMissions', 'notes'
+        ]) &&
+        data.id == studentId &&
+        isStrLen(data.id, 1, 128) &&
+        isStrLen(data.studentIdNumber, 0, 40) &&
+        isStrLen(data.name, 1, 120) &&
+        isStrLen(data.classId, 1, 128) &&
+        isStrLen(data.teamId, 0, 128) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        (!('gender' in data) || data.gender in ['male', 'female']) &&
+        (!('avatarVariant' in data) || isNumRange(data.avatarVariant, 0, 10)) &&
+        isValidPointsMap(data.points) &&
+        (!('badges' in data) || (data.badges is list && data.badges.size() <= 10 && data.badges.hasOnly(['falcon', 'knight', 'nakhuda', 'kafo']))) &&
+        (!('activeRecoveryMissions' in data) || (data.activeRecoveryMissions is list && data.activeRecoveryMissions.size() <= 100)) &&
+        isOptStrLen(data, 'notes', 0, 1000);
+    }
+
+    function isValidPointLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'classId', 'teamId', 'ownerId',
+          'competency', 'points', 'reason', 'timestamp', 'teacherId', 'teacherName', 'type'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'classId', 'teamId', 'ownerId',
+          'competency', 'points', 'reason', 'timestamp', 'teacherId', 'teacherName', 'type',
+          'recoveryMissionId', 'recoveryMissionText', 'recoveryStatus'
+        ]) &&
+        data.id == logId &&
+        isStrLen(data.id, 1, 128) &&
+        isStrLen(data.studentId, 1, 128) &&
+        isStrLen(data.studentName, 1, 120) &&
+        isStrLen(data.classId, 1, 128) &&
+        isStrLen(data.teamId, 0, 128) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        data.competency in ['K', 'A', 'F', 'O'] &&
+        isNumRange(data.points, -10000, 10000) &&
+        isStrLen(data.reason, 0, 500) &&
+        isStrLen(data.timestamp, 1, 64) &&
+        isStrLen(data.teacherId, 1, 128) &&
+        isStrLen(data.teacherName, 1, 120) &&
+        data.type in ['individual', 'team_bulk', 'manual_override', 'recovery_deduct', 'recovery_restore', 'remote_admin'] &&
+        isOptStrLen(data, 'recoveryMissionId', 1, 128) &&
+        isOptStrLen(data, 'recoveryMissionText', 0, 500) &&
+        (!('recoveryStatus' in data) || data.recoveryStatus in ['active', 'completed']);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Username -> Email lookup (exact doc get only; listing disabled)
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidUsernameDoc(request.resource.data, username) &&
+        request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() &&
+        isValidUsernameDoc(request.resource.data, username) &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // 2. Teacher & Admin user profiles (PII-protected; no self-escalation)
+    match /users/{userId} {
+      allow read: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow create: if isOwner(userId) &&
+        isValidUser(request.resource.data, userId) &&
+        uidUnchanged() &&
+        request.resource.data.role == 'teacher' &&
+        'isDisabled' in request.resource.data &&
+        request.resource.data.isDisabled == false;
+      allow update: if isSignedIn() &&
+        isValidUser(request.resource.data, userId) && (
+          isAdmin() ||
+          (isOwner(userId) &&
+           uidNotModified() &&
+           request.resource.data.role == resource.data.role &&
+           request.resource.data.get('isDisabled', false) == resource.data.get('isDisabled', false) &&
+           areImmutableFieldsUnchanged(['id', 'uid', 'role', 'isDisabled', 'createdAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 3a. Classes owned by teacher (or managed by admin)
+    match /classes/{classId} {
+      allow read: if isSignedIn() && (isDocOwner() || isAdmin());
+      allow create: if isActiveSignedIn() &&
+        isValidClass(request.resource.data, classId) &&
+        (request.resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isActiveSignedIn() &&
+        isValidClass(request.resource.data, classId) &&
+        ((isDocOwner() && request.resource.data.ownerId == resource.data.ownerId) || isAdmin());
+      allow delete: if isActiveSignedIn() && (isDocOwner() || isAdmin());
+    }
+
+    // 3b. Groups (الأدعم، الزبارة، لوسيل، الشقب...)
+    match /groups/{groupId} {
+      allow read: if isSignedIn() && (isDocOwner() || isAdmin());
+      allow create: if isActiveSignedIn() &&
+        isValidGroup(request.resource.data, groupId) &&
+        (request.resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isActiveSignedIn() &&
+        isValidGroup(request.resource.data, groupId) &&
+        ((isDocOwner() && request.resource.data.ownerId == resource.data.ownerId) || isAdmin());
+      allow delete: if isActiveSignedIn() && (isDocOwner() || isAdmin());
+    }
+
+    // 3c. Students
+    match /students/{studentId} {
+      allow read: if isSignedIn() && (isDocOwner() || isAdmin());
+      allow create: if isActiveSignedIn() &&
+        isValidStudent(request.resource.data, studentId) &&
+        (request.resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isActiveSignedIn() &&
+        isValidStudent(request.resource.data, studentId) &&
+        ((isDocOwner() && request.resource.data.ownerId == resource.data.ownerId) || isAdmin());
+      allow delete: if isActiveSignedIn() && (isDocOwner() || isAdmin());
+    }
+
+    // 3d. Point Logs & Recovery Missions
+    match /point_logs/{logId} {
+      allow read: if isSignedIn() && (isDocOwner() || isAdmin());
+      allow create: if isActiveSignedIn() &&
+        isValidPointLog(request.resource.data, logId) &&
+        (request.resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isActiveSignedIn() &&
+        isValidPointLog(request.resource.data, logId) &&
+        ((isDocOwner() && request.resource.data.ownerId == resource.data.ownerId) || isAdmin());
+      allow delete: if isActiveSignedIn() && (isDocOwner() || isAdmin());
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

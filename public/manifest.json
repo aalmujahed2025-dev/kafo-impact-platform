@@ -1,0 +1,36 @@
+{
+  "name": "بصمة كفو - KAFO Impact Platform",
+  "short_name": "بصمة كفو",
+  "description": "منصة بصمة كفو الرقمية لإدارة الصف وتعزيز الكفاءات القيادية الأربع لدى طلاب المرحلة الابتدائية في قطر",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#7A2035",
+  "background_color": "#FAF8F5",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "الريموت السريع للجوال",
+      "short_name": "ريموت الجوال",
+      "url": "/?mode=remote",
+      "description": "فتح وضع التحكم السريع من الجوال"
+    }
+  ]
+}

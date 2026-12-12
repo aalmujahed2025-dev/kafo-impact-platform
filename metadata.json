@@ -1,0 +1,8 @@
+{
+  "name": "بَصْمَة كَفْو - KAFO Impact Platform",
+  "description": "النظام التربوي الرقمي لبناء جيل قيادي ملهم",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
