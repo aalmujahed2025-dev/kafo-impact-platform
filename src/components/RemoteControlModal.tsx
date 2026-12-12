@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   Check,
-  Cloud,
   Copy,
   ExternalLink,
   Laptop,
   Radio,
+  ShieldCheck,
   Smartphone,
   Users,
   X,
@@ -18,7 +18,6 @@ interface RemoteControlModalProps {
   selectedClassId: string;
   onSwitchToMobileRemote: () => void;
   onOpenAdminRemote: () => void;
-  onOpenFirebaseSetup: () => void;
   isAdmin: boolean;
 }
 
@@ -28,7 +27,6 @@ export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({
   selectedClassId,
   onSwitchToMobileRemote,
   onOpenAdminRemote,
-  onOpenFirebaseSetup,
   isAdmin,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -36,8 +34,8 @@ export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({
   if (!isOpen) return null;
 
   const cloudActive = isFirebaseConfigured();
-  const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const remoteUrl = `${baseUrl}/?mode=remote&classId=${encodeURIComponent(selectedClassId)}`;
+  const baseUrl = typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+  const remoteUrl = `${baseUrl}?mode=remote&classId=${encodeURIComponent(selectedClassId)}`;
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(remoteUrl);
@@ -56,7 +54,7 @@ export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({
             <div>
               <h3 className="text-lg font-extrabold font-cairo">الريموت كونترول والمزامنة الفورية</h3>
               <p className="text-xs text-white/80">
-                تحكم في النقاط من جوالك أثناء التجول في الصف أو تحكم بحسابات المستخدمين
+                تحكم في النقاط من جوالك أثناء التجول في الصف مع تحديث فوري للسبورة
               </p>
             </div>
           </div>
@@ -69,46 +67,26 @@ export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({
         </div>
 
         <div className="p-6 space-y-4">
-          {/* Connection Status Banner */}
-          <div
-            className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
-              cloudActive
-                ? 'bg-[#87C6B5]/15 border-[#87C6B5] text-[#3C7C6B]'
-                : 'bg-[#E5967E]/15 border-[#E5967E] text-[#9A4B34]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <Cloud className="w-5 h-5 shrink-0" />
-              <div className="text-xs">
-                <div className="font-extrabold">
-                  {cloudActive
-                    ? 'متصل بـ Firebase Real-Time Sync'
-                    : 'يعمل حالياً بالمزامنة المحلية بين التبويبات'}
-                </div>
-                <div className="opacity-85">
-                  {cloudActive
-                    ? 'أي ضغطة من جوالك تنعكس فوراً على السبورة الذكية في الصف'
-                    : 'اربط Firebase لمزامنة الجوال والسبورة عبر الإنترنت من أي مكان'}
-                </div>
+          {/* Read-only Sync Status */}
+          <div className="p-3.5 rounded-2xl border bg-[#87C6B5]/15 border-[#87C6B5] text-[#3C7C6B] flex items-center gap-2.5">
+            <ShieldCheck className="w-5 h-5 shrink-0" />
+            <div className="text-xs">
+              <div className="font-extrabold">
+                {cloudActive
+                  ? 'المزامنة السحابية الفورية مفعّلة'
+                  : 'المزامنة المحلية بين التبويبات مفعّلة'}
+              </div>
+              <div className="opacity-85">
+                أي ضغطة من جوالك تنعكس فوراً على السبورة الذكية في الصف دون إعادة تحميل.
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenFirebaseSetup();
-              }}
-              className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-white shadow-xs border border-current/20 hover:opacity-90 cursor-pointer"
-            >
-              {cloudActive ? 'إعدادات Firebase' : 'ربط Firebase'}
-            </button>
           </div>
 
           {/* 1. Classroom Mobile Remote Link */}
           <div className="bg-[#FAF8F5] border border-[#E5DDD5] rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm font-extrabold text-[#7A2035]">
               <Smartphone className="w-4 h-4" />
-              <span>1. ريموت الجوال للسبورة الذكية (في الصف)</span>
+              <span>ريموت الجوال للسبورة الذكية (في الصف)</span>
             </div>
             <p className="text-xs text-[#545454]">
               افتح هذا الرابط من متصفح الجوال وسجّل دخولك بنفس الحساب؛ ستظهر قائمة سريعة لزيادة وإنقاص النقاط تتزامن لحظياً مع شاشة الصف:
@@ -154,32 +132,34 @@ export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({
             </div>
           </div>
 
-          {/* 2. Admin Remote Control Over All Users */}
-          <div className="bg-[#FAF8F5] border border-[#E5DDD5] rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-[#7A2035]">
-                <Users className="w-4 h-4" />
-                <span>2. ريموت الإدارة والتحكم بكل مستخدم</span>
+          {/* 2. Admin Remote Control Over All Users (Admins Only) */}
+          {isAdmin && (
+            <div className="bg-[#FAF8F5] border border-[#E5DDD5] rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-[#7A2035]">
+                  <Users className="w-4 h-4" />
+                  <span>ريموت الإدارة والتحكم بكل مستخدم</span>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#7A2035]/10 text-[#7A2035]">
+                  للمدير فقط
+                </span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#7A2035]/10 text-[#7A2035]">
-                {isAdmin ? 'مُفعّل لحسابك' : 'للمشرف / المدير'}
-              </span>
+              <p className="text-xs text-[#545454]">
+                لوحة مخصصة للجوال والكمبيوتر تتيح لك الدخول على أي مستخدم مسجّل، زيادة أو إنقاص نقاط طلابه، وتفعيل أو إيقاف حسابه عن بُعد.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAdminRemote();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold bg-[#7A2035] text-white hover:bg-[#5C1627] shadow-xs cursor-pointer"
+              >
+                <Laptop className="w-4 h-4" />
+                <span>فتح ريموت التحكم بالمستخدمين والنقاط</span>
+              </button>
             </div>
-            <p className="text-xs text-[#545454]">
-              لوحة مخصصة للجوال والكمبيوتر تتيح لك الدخول على أي مستخدم مسجّل، زيادة أو إنقاص نقاط طلابه، وتفعيل أو إيقاف حسابه عن بُعد.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenAdminRemote();
-              }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold bg-[#7A2035] text-white hover:bg-[#5C1627] shadow-xs cursor-pointer"
-            >
-              <Laptop className="w-4 h-4" />
-              <span>فتح ريموت التحكم بالمستخدمين والنقاط</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </div>

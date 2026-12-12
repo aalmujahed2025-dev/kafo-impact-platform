@@ -23,8 +23,6 @@ import {
 import { DEFAULT_BADGE_THRESHOLDS } from '../data/competencies';
 import { ClassGroup, FirebaseConfigData, Student, Teacher, Team } from '../types';
 
-const FIREBASE_CONFIG_STORAGE_KEY = 'kafo_firebase_config_v1';
-
 export function getEnvFirebaseConfig(): FirebaseConfigData | null {
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
   const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
@@ -47,35 +45,11 @@ export function getEnvFirebaseConfig(): FirebaseConfigData | null {
 }
 
 export function getStoredFirebaseConfig(): FirebaseConfigData | null {
-  const envCfg = getEnvFirebaseConfig();
-  if (envCfg) return envCfg;
-
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(FIREBASE_CONFIG_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as FirebaseConfigData;
-    if (parsed.apiKey && parsed.projectId && parsed.appId) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveFirebaseConfig(config: FirebaseConfigData): void {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(FIREBASE_CONFIG_STORAGE_KEY, JSON.stringify(config));
-}
-
-export function clearFirebaseConfig(): void {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(FIREBASE_CONFIG_STORAGE_KEY);
+  return getEnvFirebaseConfig();
 }
 
 export function isFirebaseConfigured(): boolean {
-  return getStoredFirebaseConfig() !== null;
+  return getEnvFirebaseConfig() !== null;
 }
 
 let cachedApp: FirebaseApp | null = null;

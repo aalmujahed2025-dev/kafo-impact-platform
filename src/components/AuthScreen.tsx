@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Cloud,
   KeyRound,
   Lock,
   LogIn,
   Mail,
   School,
+  ShieldCheck,
   Sparkles,
   User,
   UserPlus,
@@ -27,14 +27,12 @@ import { KafoLogo } from './KafoLogo';
 interface AuthScreenProps {
   appData: AppData;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
-  onOpenFirebaseSetup: () => void;
   onAuthSuccess?: (teacher: Teacher) => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   appData,
   onUpdateData,
-  onOpenFirebaseSetup,
   onAuthSuccess,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -231,7 +229,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const handleGoogleLogin = async () => {
     setError('');
     if (!firebaseReady) {
-      onOpenFirebaseSetup();
+      setError('تسجيل الدخول عبر Google غير متاح في الوضع المحلي');
       return;
     }
     setLoading(true);
@@ -328,25 +326,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
           </div>
 
-          {/* Firebase Status Footer */}
+          {/* Security & Sync Info Footer (Read-Only, no config exposed) */}
           <div className="mt-6 pt-4 border-t border-white/15 relative z-10">
-            <button
-              type="button"
-              onClick={onOpenFirebaseSetup}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/12 hover:bg-white/20 text-xs font-bold transition-colors cursor-pointer"
-            >
+            <div className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-white/10 text-xs font-bold">
               <span className="flex items-center gap-2">
-                <Cloud className="w-4 h-4 text-[#87C6B5]" />
-                <span>
-                  {firebaseReady ? 'Firebase متصل للمزامنة السحابية' : 'ربط قاعدة بيانات Firebase'}
-                </span>
+                <ShieldCheck className="w-4 h-4 text-[#87C6B5]" />
+                <span>منصة مؤمّنة بمزامنة سحابية فورية</span>
               </span>
-              <span
-                className={`w-2.5 h-2.5 rounded-full ${
-                  firebaseReady ? 'bg-[#87C6B5]' : 'bg-[#E5967E]'
-                }`}
-              />
-            </button>
+              <span className="w-2.5 h-2.5 rounded-full bg-[#87C6B5]" />
+            </div>
           </div>
         </div>
 

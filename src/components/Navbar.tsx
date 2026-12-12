@@ -2,13 +2,11 @@ import React from 'react';
 import {
   BarChart3,
   ChevronDown,
-  Cloud,
   Download,
   LogOut,
   Plus,
   Radio,
   Settings,
-  Smartphone,
   Users,
   Volume2,
   VolumeX,
@@ -28,7 +26,6 @@ interface NavbarProps {
   onOpenNewClassModal: () => void;
   onOpenManageClass: () => void;
   onOpenRemoteModal: () => void;
-  onOpenFirebaseModal: () => void;
   onToggleSound: () => void;
   onLogout: () => void;
   isCloudConnected: boolean;
@@ -46,7 +43,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNewClassModal,
   onOpenManageClass,
   onOpenRemoteModal,
-  onOpenFirebaseModal,
   onToggleSound,
   onLogout,
   isCloudConnected,
@@ -126,29 +122,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Left Side (RTL end): Quick Action Buttons */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Firebase / Sync Status Pill */}
-            <button
-              type="button"
-              onClick={onOpenFirebaseModal}
-              title={
-                isCloudConnected
-                  ? 'متصل بـ Firebase للمزامنة الفورية'
-                  : 'اضغط لربط قاعدة بيانات Firebase'
-              }
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-[11px] font-bold transition-colors cursor-pointer"
-            >
-              <Cloud className="w-3.5 h-3.5" />
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  isCloudConnected ? 'bg-[#87C6B5] animate-pulse' : 'bg-[#E5967E]'
-                }`}
-              />
-              <span className="hidden lg:inline">
-                {isCloudConnected ? 'مزامنة سحابية' : 'ربط Firebase'}
-              </span>
-            </button>
+            {/* Read-only Live Sync Indicator */}
+            {isCloudConnected && (
+              <div
+                title="المزامنة الفورية مفعّلة"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 text-[11px] font-bold"
+              >
+                <span className="w-2 h-2 rounded-full bg-[#87C6B5] animate-pulse" />
+                <span className="hidden lg:inline">مزامنة فورية</span>
+              </div>
+            )}
 
-            {/* Mobile Remote & QR Sync */}
+            {/* Mobile Remote */}
             <button
               type="button"
               onClick={onOpenRemoteModal}
@@ -159,20 +144,22 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden md:inline">ريموت الجوال</span>
             </button>
 
-            {/* Remote Admin Users Control */}
-            <button
-              type="button"
-              onClick={() => setActiveTab(activeTab === 'remote_admin' ? 'dashboard' : 'remote_admin')}
-              title="لوحة الريموت والتحكم بالمستخدمين"
-              className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                activeTab === 'remote_admin'
-                  ? 'bg-white text-[#7A2035] shadow-sm'
-                  : 'bg-white/12 hover:bg-white/25 text-white'
-              }`}
-            >
-              {isAdmin ? <Users className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
-              <span className="hidden xl:inline">التحكم بالمستخدمين</span>
-            </button>
+            {/* Remote Admin Users Control (Admins Only) */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(activeTab === 'remote_admin' ? 'dashboard' : 'remote_admin')}
+                title="لوحة الريموت والتحكم بالمستخدمين"
+                className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'remote_admin'
+                    ? 'bg-white text-[#7A2035] shadow-sm'
+                    : 'bg-white/12 hover:bg-white/25 text-white'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span className="hidden xl:inline">التحكم بالمستخدمين</span>
+              </button>
+            )}
 
             {/* Manage Class & Students */}
             <button

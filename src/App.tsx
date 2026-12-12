@@ -52,7 +52,6 @@ import { ManageClassModal } from './components/ManageClassModal';
 import { RecoveryMissionModal } from './components/RecoveryMissionModal';
 import { AmbassadorCardModal } from './components/AmbassadorCardModal';
 import { RemoteControlModal } from './components/RemoteControlModal';
-import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { QuickScoreModal } from './components/QuickScoreModal';
 import { StudentProfileModal } from './components/StudentProfileModal';
 import { BaselineHub } from './components/BaselineHub';
@@ -73,8 +72,7 @@ export default function App() {
   });
 
   // Cloud & PWA states
-  const [firebaseVersion, setFirebaseVersion] = useState(0);
-  const [cloudConnected, setCloudConnected] = useState<boolean>(() => isFirebaseConfigured());
+  const [cloudConnected] = useState<boolean>(() => isFirebaseConfigured());
   const [deferredInstallPrompt, setDeferredInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
 
@@ -84,7 +82,6 @@ export default function App() {
     'students' | 'paste' | 'groups' | 'classes' | 'badges'
   >('students');
   const [isRemoteModalOpen, setIsRemoteModalOpen] = useState(false);
-  const [isFirebaseModalOpen, setIsFirebaseModalOpen] = useState(false);
   const [recoveryStudent, setRecoveryStudent] = useState<Student | null>(null);
   const [ambassadorStudent, setAmbassadorStudent] = useState<Student | null>(null);
   const [profileStudent, setProfileStudent] = useState<Student | null>(null);
@@ -152,12 +149,11 @@ export default function App() {
       saveAppData(syncedData);
       setAppData(syncedData);
     });
-  }, [firebaseVersion]);
+  }, []);
 
   // Firebase Auth & Real-Time Firestore Listeners
   useEffect(() => {
     const configured = isFirebaseConfigured();
-    setCloudConnected(configured);
     if (!configured) return;
 
     const instances = getFirebaseInstances();
@@ -283,7 +279,7 @@ export default function App() {
       unsubAuth();
       if (unsubClassroom) unsubClassroom();
     };
-  }, [firebaseVersion]);
+  }, []);
 
   const currentTeacher = useMemo(
     () => appData.teachers.find(t => t.id === appData.currentTeacherId) || appData.teachers[0],
@@ -695,18 +691,10 @@ export default function App() {
   // Gatekeeper: Auth Screen
   if (!appData.isLoggedIn) {
     return (
-      <>
-        <AuthScreen
-          appData={appData}
-          onUpdateData={handleUpdateData}
-          onOpenFirebaseSetup={() => setIsFirebaseModalOpen(true)}
-        />
-        <FirebaseConfigModal
-          isOpen={isFirebaseModalOpen}
-          onClose={() => setIsFirebaseModalOpen(false)}
-          onConnected={() => setFirebaseVersion(v => v + 1)}
-        />
-      </>
+      <AuthScreen
+        appData={appData}
+        onUpdateData={handleUpdateData}
+      />
     );
   }
 
@@ -765,7 +753,6 @@ export default function App() {
           setIsManageClassOpen(true);
         }}
         onOpenRemoteModal={() => setIsRemoteModalOpen(true)}
-        onOpenFirebaseModal={() => setIsFirebaseModalOpen(true)}
         onToggleSound={() =>
           handleUpdateData(prev => ({
             ...prev,
@@ -814,7 +801,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'remote_admin' && (
+        {activeTab === 'remote_admin' && isAdmin && (
           <AdminRemotePanel
             appData={appData}
             onRemoteAdjustStudentPoints={(st, comp, delta, ownerId) =>
@@ -1025,14 +1012,7 @@ export default function App() {
         selectedClassId={activeClassId}
         onSwitchToMobileRemote={() => setIsRemoteMode(true)}
         onOpenAdminRemote={() => setActiveTab('remote_admin')}
-        onOpenFirebaseSetup={() => setIsFirebaseModalOpen(true)}
         isAdmin={isAdmin}
-      />
-
-      <FirebaseConfigModal
-        isOpen={isFirebaseModalOpen}
-        onClose={() => setIsFirebaseModalOpen(false)}
-        onConnected={() => setFirebaseVersion(v => v + 1)}
       />
 
       <QuickScoreModal
