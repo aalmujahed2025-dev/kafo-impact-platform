@@ -13,7 +13,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       }
     });
     navigator.serviceWorker
-      .register('/sw.js')
+      .register(`${import.meta.env.BASE_URL}sw.js`)
       .then(reg => {
         reg.update().catch(() => undefined);
       })

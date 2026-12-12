@@ -1,5 +1,5 @@
-const CACHE_NAME = 'kafo-impact-v3';
-const PRECACHE_URLS = ['/manifest.json', '/icons/icon.svg'];
+const CACHE_NAME = 'kafo-impact-v4';
+const PRECACHE_URLS = ['./manifest.json', './icons/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -27,9 +27,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Always fetch fresh HTML / navigation requests from network without HTTP cache
-  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+  if (request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')) {
     event.respondWith(
-      fetch(new Request(request, { cache: 'no-store' })).catch(() => caches.match('/'))
+      fetch(new Request(request, { cache: 'no-store' })).catch(() => caches.match('./'))
     );
     return;
   }
