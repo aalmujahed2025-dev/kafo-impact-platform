@@ -42,6 +42,8 @@
         "authorizedRedirectUris": [
           "https://kafo-impact-qa-2026.firebaseapp.com/__/auth/handler",
           "https://kafo-impact-qa-2026.web.app/__/auth/handler",
+          "https://aalmujahed2025-dev.github.io/__/auth/handler",
+          "https://aalmujahed2025-dev.github.io/kafo-impact-platform/",
           "http://localhost:3000"
         ]
       }
